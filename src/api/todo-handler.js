@@ -3,17 +3,28 @@ const express = require('express');
 const router = express.Router();
 const db = require('../database/connection');
 
-// List all todos
+// List all todos (supports completed filter and q keyword search)
 router.get('/', async (req, res) => {
   try {
-    const { completed } = req.query;
-    let q = 'SELECT * FROM todos ORDER BY created_at DESC';
-    const p = [];
+    const { completed, q } = req.query;
+    const conditions = [];
+    const params = [];
+
     if (completed !== undefined) {
-      q = 'SELECT * FROM todos WHERE completed = $1 ORDER BY created_at DESC';
-      p.push(completed === 'true');
+      params.push(completed === 'true');
+      conditions.push(`completed = $${params.length}`);
     }
-    const result = await db.query(q, p);
+
+    if (q !== undefined && q !== '') {
+      params.push(`%${q}%`);
+      conditions.push(`title ILIKE $${params.length}`);
+    }
+
+    const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    const result = await db.query(
+      `SELECT * FROM todos ${where} ORDER BY created_at DESC`,
+      params
+    );
     res.status(200).json(result.rows);
   } catch (e) {
     res.status(500).json({ error: 'Internal server error' });
